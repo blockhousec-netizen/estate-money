@@ -7,13 +7,17 @@
 <title>Estate Money</title>
 <script>
 /* ====== THE ONLY PART YOU NEED TO CHANGE ======
-   Paste the link from Google between the quotes. While it is
-   empty, the site runs in practice mode and saves nothing.   */
+   The Google link, the names and the choices. Anyone can read
+   this file, so use first names only and never put the PIN here.
+   Without the link the site runs in practice mode.            */
 const SHEET_LINK = "https://script.google.com/macros/s/AKfycbzxzkZnGVETc9MCe1mz5sDoSzLVrJEFB1vzQsHV0x9iO16I9dzsrO5YYA4TXRqP4d_3xg/exec";
 
 const SITE_NAME = "Estate Money";
 const CURRENCY  = "₱";
-const IN_CHOICES  = ["Rent", "Copra / coconut", "Other"];
+const PEOPLE = ["Laila", "Gil", "Joel"];   // an "Other" button is always added
+const IN_CHOICES  = ["Sioland rent", "Palawan rent",
+  "Copra: Buloy", "Copra: Reneboy", "Copra: Mary Ann (Bachao Ilaya)", "Copra: Letty (Bayugin)", "Copra: Bancoro",
+  "Other"];
 const OUT_CHOICES = ["Family member took money", "Property tax", "Income tax", "Repairs", "Bills", "Workers", "Other"];
 /* ============================================== */
 const TAKEN = "Family member took money";   // this choice also asks "who took it?"
@@ -45,6 +49,8 @@ h3{font-size:24px;margin:40px 0 12px}
 .bin{background:var(--in)}.bout{background:var(--out)}.bink{background:var(--ink)}
 .plain{min-height:56px;padding:10px 20px;background:var(--paper);border:2px solid var(--ink);border-radius:10px;font-weight:700}
 .choice{display:block;width:100%;min-height:68px;padding:14px 20px;margin-bottom:12px;background:var(--paper);border:2px solid var(--ink);border-radius:10px;font-size:24px;text-align:left;overflow-wrap:anywhere}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:12px}.names .choice{margin:0}
+.choice[aria-pressed=true]{background:var(--ink);color:#fff;font-weight:700}
 .link{background:none;border:0;padding:10px 0;min-height:48px;text-decoration:underline;font-weight:700}
 .field{display:block;width:100%;min-height:68px;padding:12px 16px;background:var(--paper);border:2px solid var(--ink);border-radius:10px;font-size:24px}
 .amount{display:flex;align-items:center;gap:10px;font-size:44px;font-weight:700}
@@ -83,7 +89,7 @@ const store = {
   set(k,v){ try { v ? localStorage.setItem("estate-" + k, v) : localStorage.removeItem("estate-" + k); } catch(e){} }
 };
 let data = { entries: [], people: [] };
-let pin = store.get("pin"), me = store.get("me");
+let pin = store.get("pin"), me = store.get("name");
 let period = "year", showCount = 30;
 let stack = [], draft = null, busy = false;
 
@@ -127,9 +133,9 @@ async function api(body){
 const demo = (() => {
   const day = n => { const d = new Date(); d.setDate(d.getDate() - n); return iso(d); };
   const e = (n,type,amount,what,note,by,taker) => ({ id:newId(), date:day(n), type, amount, what, note:note||"", by, taker:taker||"", cancelled:"" });
-  return { people:["Ana","Ben","Carlo"], entries:[
-    e(41,"in",12000,"Rent","Shop downstairs","Ana"), e(33,"in",8500,"Copra / coconut","","Ben"),
-    e(20,"out",3000,TAKEN,"Hospital","Ana","Carlo"), e(11,"in",12000,"Rent","Shop downstairs","Ana"),
+  return { people:[], entries:[
+    e(41,"in",12000,"Other","Example rent","Ana"), e(33,"in",8500,"Other","Example copra","Ben"),
+    e(20,"out",3000,TAKEN,"Hospital","Ana","Carlo"), e(11,"in",12000,"Other","Example rent","Ana"),
     e(6,"out",1850,"Repairs","Roof leak","Ben"), e(2,"out",2000,TAKEN,"","Ana","Ben") ] };
 })();
 async function practice(b){
@@ -141,23 +147,36 @@ async function practice(b){
   return structuredClone(demo);
 }
 
-/* ---------- start / PIN ---------- */
+/* ---------- sign in: name and PIN together ---------- */
 async function start(){
-  if (LIVE && !pin) return pinScreen();
+  if (!pin || !me) return signIn();
   show(el("p",{},"Opening…"));
   try { data = await api({ action:"list" }); home(); }
   catch(e) {
-    if (e.code === "pin") { pin = ""; store.set("pin",""); return pinScreen(e.message); }
+    if (e.code === "pin") { pin = ""; store.set("pin",""); return signIn(e.message); }
     show(el("h2",{},"Not connected"), el("p",{class:"err"},e.message), el("button",{class:"big bink",onclick:start},"Try again"));
   }
 }
-function pinScreen(msg){
+function signOut(){ pin = me = ""; store.set("pin",""); store.set("name",""); data = { entries:[], people:[] }; signIn(); }
+const tidy = v => { v = v.replace(/\s+/g," ").trim(); return PEOPLE.find(p => p.toLowerCase() === v.toLowerCase()) || v; };
+function signIn(msg){
+  let who = me ? (PEOPLE.includes(me) ? me : "Other") : "";
+  const err = el("p",{class:"err",role:"alert"},msg||"");
+  const typed = el("input",{class:"field",id:"nm",maxlength:"40",autocomplete:"off",value:who === "Other" ? me : ""});
+  const extra = el("div",{hidden:who !== "Other"}, el("label",{for:"nm"},"Type your name"), typed);
+  const buttons = [...PEOPLE,"Other"].map(p => el("button",{class:"choice",type:"button","aria-pressed":String(p===who),onclick(){
+    who = p; buttons.forEach(b => b.setAttribute("aria-pressed", String(b.textContent === p)));
+    extra.hidden = p !== "Other"; (p === "Other" ? typed : input).focus(); err.textContent = ""; }},p));
   const input = el("input",{class:"field",id:"pin",type:"password",inputmode:"numeric",autocomplete:"off"});
-  const go = ev => { ev.preventDefault(); pin = input.value.trim(); if (!pin) return; store.set("pin",pin); start(); };
-  show(el("h1",{},SITE_NAME), el("form",{onsubmit:go},
-    el("label",{for:"pin"},"Type the family PIN"), input, el("p",{class:"err",role:"alert"},msg||""),
+  const go = ev => { ev.preventDefault();
+    const name = who === "Other" ? tidy(typed.value) : who, code = input.value.trim();
+    if (!name) { err.textContent = who ? "Please type your name." : "Please tap your name."; return; }
+    if (!code) { err.textContent = "Please type the PIN."; input.focus(); return; }
+    me = name; pin = code; store.set("name",me); store.set("pin",pin); start(); };
+  show(el("h1",{},SITE_NAME), el("form",{onsubmit:go}, el("h2",{style:"margin-top:20px"},"Who are you?"), el("div",{class:"names"},buttons), extra,
+    el("label",{for:"pin"},LIVE ? "Family PIN" : "Family PIN (any number works in practice mode)"), input, err,
     el("div",{class:"actions"}, el("button",{class:"big bink"},"Open"))));
-  input.focus();
+  if (who) input.focus();
 }
 
 /* ---------- main page ---------- */
@@ -174,6 +193,7 @@ function home(){
 
   show(
     el("div",{class:"top"}, el("h1",{},SITE_NAME), el("button",{class:"link",onclick:start},"Refresh")),
+    el("div",{class:"top"}, el("p",{},"Signed in as ",el("b",{},me)), el("button",{class:"link",onclick:signOut},"Sign out")),
     el("p",{class:"balance"}, "Money left now", el("b",{class:"num "+(balance<0?"out":"")},money(balance))),
     el("button",{class:"big bin",onclick:()=>begin("in")},"+ Money IN",el("small",{},"Rent, copra, anything received")),
     el("button",{class:"big bout",onclick:()=>begin("out")},"− Money OUT",el("small",{},"Anything paid or taken")),
@@ -195,8 +215,8 @@ function listing(){
   rows.slice(0,showCount).forEach(({e,left}) => {
     if (e.date.slice(0,7) !== month) { month = e.date.slice(0,7); box.append(el("p",{class:"month"},nice(e.date,{month:"long",year:"numeric"}))); }
     box.append(el("button",{class:"row"+(e.cancelled?" gone":""),onclick:()=>open("detail",{e})},
-      el("b",{},e.taker ? e.taker+" took money" : e.what), el("b",{class:"num r "+e.type},(e.type==="in"?"+":"−")+money(e.amount)),
-      el("span",{},nice(e.date)+(e.note?" · "+e.note:"")), el("span",{class:"num r"},e.cancelled ? "Cancelled" : "Left "+money(left))));
+      el("b",{},e.taker ? e.taker+" took money" : e.what==="Other" && e.note ? e.note : e.what), el("b",{class:"num r "+e.type},(e.type==="in"?"+":"−")+money(e.amount)),
+      el("span",{},nice(e.date)+(e.note && e.what!=="Other" ? " · "+e.note : "")), el("span",{class:"num r"},e.cancelled ? "Cancelled" : "Left "+money(left))));
   });
   const more = rows.length > showCount && el("button",{class:"plain",style:"margin-top:16px",onclick(){ showCount += 50; const y=scrollY; home(); scrollTo(0,y); }},"Show older entries");
   return el("div",{},box,more);
@@ -219,19 +239,18 @@ addEventListener("popstate", () => {
 const backBtn = () => el("button",{class:"plain",type:"button",onclick:back},"← Back");
 
 function begin(type){ draft = { id:newId(), type, date:today(), note:"", taker:"", by:me }; open("amount"); }
-function toCheck(){ if (!draft.by) return open("who"); open("check"); }
+function toCheck(){ open("check"); }
 
 function namePick(title, chosen){
   const input = el("input",{class:"field",id:"nm",maxlength:"40",autocomplete:"off"});
   const err = el("p",{class:"err",role:"alert"});
-  const listed = data.people;
+  const listed = PEOPLE;
   show(backBtn(), el("h2",{},title), listed.map(p => el("button",{class:"choice",onclick:()=>chosen(p)},p)),
     el("form",{onsubmit(ev){ ev.preventDefault(); const v = input.value.replace(/\s+/g," ").trim(); if (!v) { err.textContent = "Please type a name."; return; }
-      chosen(listed.find(p => p.toLowerCase() === v.toLowerCase()) || v); }},
-      el("label",{for:"nm"},listed.length ? "Name not here? Type it" : "Type the name"), input, err,
+      chosen(tidy(v)); }},
+      el("label",{for:"nm"},"Someone else? Type the name"), input, err,
       el("div",{class:"actions"}, el("button",{class:"big bink"},"Next"))));
 }
-const setMe = n => { me = n; store.set("me",n); };
 
 const screens = {
   amount(){
@@ -248,7 +267,6 @@ const screens = {
       (draft.type==="in" ? IN_CHOICES : OUT_CHOICES).map(c => el("button",{class:"choice",onclick(){ draft.what = c; draft.taker = ""; c===TAKEN ? open("taker") : toCheck(); }},c)));
   },
   taker(){ namePick("Who took the money?", n => { draft.taker = n; toCheck(); }); },
-  who(){ namePick("Who are you?", n => { setMe(n); draft.by = n; stack.pop(); open("check"); }); },
   check(){
     const other = draft.what === "Other", err = el("p",{class:"err",role:"alert"});
     const note = el("input",{class:"field",id:"note",maxlength:"200",autocomplete:"off",value:draft.note,oninput(){ draft.note = note.value; }});
@@ -257,7 +275,7 @@ const screens = {
     const send = async ev => {
       ev.preventDefault(); if (busy) return;
       draft.note = draft.note.replace(/\s+/g," ").trim();
-      if (other && !draft.note) { err.textContent = "Please write what it was for."; note.focus(); return; }
+      if (other && !draft.note) { err.textContent = draft.type==="in" ? "Please write where it came from." : "Please write what it was for."; note.focus(); return; }
       if (!draft.date || draft.date > today()) { err.textContent = "Please check the date."; date.focus(); return; }
       busy = true; save.disabled = true; save.textContent = "Saving…"; err.textContent = "";
       try { data = await api({ action:"add", entry:draft }); busy = false; finish(); saved(); }
@@ -266,9 +284,9 @@ const screens = {
     show(backBtn(), el("h2",{},"Is this right?"), el("form",{onsubmit:send},
       el("div",{class:"check"}, el("p",{},draft.type==="in" ? "Money IN" : "Money OUT"), el("p",{class:"sum num "+draft.type},money(draft.amount)),
         el("p",{},draft.taker ? draft.taker+" took this money" : draft.what)),
-      el("label",{for:"note"},other ? "What was it for?" : draft.what==="Rent" ? "Which tenant? (if you want)" : "Add a note (if you want)"), note,
+      el("label",{for:"note"},other ? (draft.type==="in" ? "Where did it come from?" : "What was it for?") : "Add a note (if you want)"), note,
       el("label",{for:"date"},"Date"), date,
-      el("p",{style:"margin-top:22px"},"Entered by ",el("b",{},draft.by)," ",el("button",{class:"link",type:"button",onclick:()=>{ stack.pop(); open("who"); }},"Not you?")),
+      el("p",{style:"margin-top:22px"},"Entered by ",el("b",{},draft.by)),
       err, el("div",{class:"actions"},save)));
   },
   detail({e}){
@@ -276,9 +294,8 @@ const screens = {
     show(backBtn(), el("h2",{},e.type==="in" ? "Money IN" : "Money OUT"),
       el("div",{class:"check"}, el("p",{class:"sum num "+e.type},money(e.amount)),
         el("table",{}, line("What for",e.what), line("Who took it",e.taker), line("Note",e.note), line("Date",nice(e.date)), line("Entered by",e.by), line("Status",e.cancelled))),
-      e.id && !e.cancelled && el("button",{class:"plain",onclick:()=>me ? open("undo",{e}) : open("undoWho",{e})},"This is a mistake"));
+      e.id && !e.cancelled && el("button",{class:"plain",onclick:()=>open("undo",{e})},"This is a mistake"));
   },
-  undoWho({e}){ namePick("Who are you?", n => { setMe(n); stack.pop(); open("undo",{e}); }); },
   undo({e}){
     const err = el("p",{class:"err",role:"alert"});
     const yes = el("button",{class:"big bout",onclick:async()=>{
