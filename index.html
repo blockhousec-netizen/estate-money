@@ -58,10 +58,6 @@ h3{font-size:24px;margin:40px 0 12px}
 label{display:block;font-weight:700;margin:22px 0 8px}
 .err{color:var(--out);font-weight:700;margin:14px 0;min-height:28px}
 .err:empty{min-height:0;margin:0}
-.seg{display:flex;border:2px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--paper)}
-.seg button{flex:1;min-height:56px;border:0;background:none;padding:8px 4px}
-.seg button+button{border-left:2px solid var(--ink)}
-.seg [aria-pressed=true]{background:var(--ink);color:#fff;font-weight:700}
 table{width:100%;border-collapse:collapse}
 td{padding:12px 0;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
 td:last-child{text-align:right;padding-left:12px;font-weight:700}
@@ -90,7 +86,7 @@ const store = {
 };
 let data = { entries: [], people: [] };
 let pin = store.get("pin"), me = store.get("name");
-let period = "year", showCount = 30;
+let showCount = 30;
 let stack = [], draft = null, busy = false;
 
 /* ---------- small helpers ---------- */
@@ -182,14 +178,7 @@ function signIn(msg){
 /* ---------- main page ---------- */
 function home(){
   const good = data.entries.filter(e => !e.cancelled);
-  const now = today(), cut = period === "month" ? now.slice(0,7) : period === "year" ? now.slice(0,4) : "";
-  const inPeriod = good.filter(e => e.date.startsWith(cut));
-  const ins = inPeriod.filter(e => e.type === "in"), outs = inPeriod.filter(e => e.type === "out");
   const balance = sum(good.filter(e => e.type === "in")) - sum(good.filter(e => e.type === "out"));
-  const group = (list,key) => { const m = new Map(); list.forEach(e => m.set(e[key], (m.get(e[key])||0) + cents(e.amount))); return [...m].sort((a,b) => b[1]-a[1]); };
-  const table = (rows,cls) => el("table",{}, rows.map(([k,v]) => el("tr",{}, el("td",{},k || "Not said"), el("td",{class:"num "+cls},money(v/100)))));
-  const seg = (v,t) => el("button",{type:"button","aria-pressed":String(period===v),onclick(){ period=v; const y=scrollY; home(); scrollTo(0,y); }},t);
-  const taken = group(outs.filter(e => e.taker),"taker");
 
   show(
     el("div",{class:"top"}, el("h1",{},SITE_NAME), el("button",{class:"link",onclick:start},"Refresh")),
@@ -197,12 +186,6 @@ function home(){
     el("p",{class:"balance"}, "Money left now", el("b",{class:"num "+(balance<0?"out":"")},money(balance))),
     el("button",{class:"big bin",onclick:()=>begin("in")},"+ Money IN",el("small",{},"Rent, copra, anything received")),
     el("button",{class:"big bout",onclick:()=>begin("out")},"− Money OUT",el("small",{},"Anything paid or taken")),
-    el("h3",{},"Totals"),
-    el("div",{class:"seg"}, seg("month","This month"), seg("year","This year"), seg("all","All")),
-    el("table",{}, el("tr",{},el("td",{},"Money in"),el("td",{class:"num in"},money(sum(ins)))), el("tr",{},el("td",{},"Money out"),el("td",{class:"num out"},money(sum(outs))))),
-    taken.length > 0 && el("h3",{},"Who took money"), taken.length > 0 && table(taken,"out"),
-    outs.length > 0 && el("h3",{},"Where it went"), outs.length > 0 && table(group(outs,"what"),"out"),
-    ins.length > 0 && el("h3",{},"Where it came from"), ins.length > 0 && table(group(ins,"what"),"in"),
     el("h3",{},"Every entry"), listing());
 }
 function listing(){
